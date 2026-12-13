@@ -110,8 +110,15 @@ export CRUSTY_LIBSDL="/usr/lib64/libSDL2.so"
 # CRUSTY_SHOW_CURSOR must be 0: Crusty cursor conflicts with Weston compositor
 export CRUSTY_SHOW_CURSOR=0
 
-# Unset SDL_GAMECONTROLLERCONFIG so gilrs uses native evdev driver codes via muos_gilrs_button
+# Clear inherited SDL mappings because gilrs numbers evdev buttons differently.
 unset SDL_GAMECONTROLLERCONFIG
+controller_env=()
+if [[ "${DEVICE_NAME:-}" == "RG35XX-H" ]] &&
+    grep -qi '^input:b0006v756dp0706e736f-' /sys/class/input/event*/device/modalias 2>/dev/null; then
+    # Andromeda's virtual muOS-Keys uses standard evdev codes and a new GUID.
+    # gilrs puts gamepad buttons before the volume keys in its button list.
+    controller_env=("SDL_GAMECONTROLLERCONFIG=060000006d750000060700006f730000,muOS-Keys,a:b0,b:b1,x:b3,y:b2,leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,back:b8,start:b9,guide:b10,leftstick:b11,rightstick:b12,leftx:a0,lefty:a1,rightx:a2,righty:a3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,platform:Linux,")
+fi
 
 # Graphics & Performance environment for Mali-G31 MP2
 export WGPU_BACKEND=gl
@@ -187,7 +194,7 @@ if [ -f "${weston_dir}/westonwrap.sh" ]; then
 
     $ESUDO env WRAPPED_LIBRARY_PATH="${LIBS_DIR}" CRUSTY_SHOW_CURSOR=0 HORIZON_SUBMIT_THREAD="${HORIZON_SUBMIT_THREAD}" \
         "${weston_dir}/westonwrap.sh" "${WESTON_BACKEND}" "${WESTON_RENDERER}" kiosk "${GFX_MODE}" \
-        env ${WL_OVERRIDE} XDG_SESSION_TYPE="x11" HORIZON_SUBMIT_THREAD="${HORIZON_SUBMIT_THREAD}" \
+        env "${controller_env[@]}" ${WL_OVERRIDE} XDG_SESSION_TYPE="x11" HORIZON_SUBMIT_THREAD="${HORIZON_SUBMIT_THREAD}" \
         "${BIN_DIR}/horizon-client" \
             --game-dir "${GAME_DIR}" \
             --home "${GAME_DIR}" \
@@ -214,7 +221,7 @@ else
     if [ -z "${DISPLAY:-}" ] && [ -e /tmp/.X11-unix/X0 ]; then
         export DISPLAY=:0
     fi
-    "${BIN_DIR}/horizon-client" \
+    env "${controller_env[@]}" "${BIN_DIR}/horizon-client" \
         --game-dir "${GAME_DIR}" \
         --home "${GAME_DIR}" \
         --resources "${GAME_DIR}/resources" \
